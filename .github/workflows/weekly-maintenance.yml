@@ -193,7 +193,11 @@ jobs:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
           GITHUB_CHECKS_TOKEN: ${{ github.token }}
           GIT_TERMINAL_PROMPT: "0"
-          KERNEL_API_KEY: ${{ secrets.KERNEL_API_KEY }}
+          # The ID of a Kernel federation rule that accepts this workflow on
+          # main. It is an identifier, not a credential. The Kernel CLI and SDK
+          # exchange the job's GitHub OIDC token for a five-minute access token
+          # limited to one project, so the job holds no Kernel API key.
+          KERNEL_FEDERATION_RULE_ID: ${{ vars.KERNEL_FEDERATION_RULE_ID_WEEKLY_MAINTENANCE }}
           TINKER_API_KEY: ${{ secrets.TINKER_API_KEY }}
           PI_PREFERRED_MODEL: ${{ vars.PI_PREFERRED_MODEL }}
           PI_SKIP_VERSION_CHECK: "1"
@@ -201,7 +205,7 @@ jobs:
         run: |
           : "${CURSOR_API_KEY:?Set CURSOR_API_KEY with Cursor admin scope}"
           : "${PI_PREFERRED_MODEL:?Set the PI_PREFERRED_MODEL organization variable}"
-          : "${KERNEL_API_KEY:?Set KERNEL_API_KEY}"
+          : "${KERNEL_FEDERATION_RULE_ID:?Set the KERNEL_FEDERATION_RULE_ID_WEEKLY_MAINTENANCE repository variable}"
           : "${TINKER_API_KEY:?Set TINKER_API_KEY}"
           : "${OPENROUTER_ACCESS_TOKEN_FILE:?Set the OPENROUTER_FEDERATION_POLICY_ID organization variable}"
           rendered_prompt="$RUNNER_TEMP/weekly-maintenance-prompt.md"
@@ -248,7 +252,7 @@ jobs:
       - name: Delete the smoke-test browser pool
         if: always()
         env:
-          KERNEL_API_KEY: ${{ secrets.KERNEL_API_KEY }}
+          KERNEL_FEDERATION_RULE_ID: ${{ vars.KERNEL_FEDERATION_RULE_ID_WEEKLY_MAINTENANCE }}
         run: kernel browser-pools delete "$POOL_NAME" --force || true
 
       - name: Revoke renewable app token
