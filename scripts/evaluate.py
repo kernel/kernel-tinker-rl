@@ -99,9 +99,7 @@ async def run_task(
     group = builder.build_env_group_builder(task, cfg.group_size)
     assert isinstance(group, BrowserReplEnvGroupBuilder)
     try:
-        result = await do_group_rollout(
-            group, policy, termination=builder.rollout_config().termination
-        )
+        result = await do_group_rollout(group, policy)
     except Exception as e:
         logger.exception("Rollout failed for %s", task.id)
         return [{"task_id": task.id, "task": task.task, "reward": 0.0, "error": repr(e)}]

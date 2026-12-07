@@ -111,7 +111,6 @@ async def cli_main(cfg: CLIConfig) -> None:
     config = train.Config(
         model_name=cfg.model_name,
         recipe_name="kernel_browser_repl",
-        renderer_name=cfg.renderer_name,
         log_path=log_path,
         dataset_builder=builder,
         learning_rate=cfg.learning_rate,
@@ -125,9 +124,8 @@ async def cli_main(cfg: CLIConfig) -> None:
         load_checkpoint_path=cfg.load_checkpoint_path,
         num_epochs=cfg.num_epochs,
         max_steps=cfg.max_steps,
-        termination=builder.rollout_config().termination,
-        # Real websites are flaky; retry failed rollouts instead of crashing the run.
-        rollout_error_tolerance=True,
+        # Dataset groups retry individual rollouts; skip groups that still fail.
+        catch_group_errors=True,
     )
     await train.main(config)
 

@@ -7,7 +7,7 @@ SYSTEM_PROMPT = """You control a web browser through the browser_repl tool. The 
 How to work:
 1. If a cookie banner, modal, or popup covers the page, dismiss it first.
 2. Find links or buttons for the page you need in a filtered `accessibilitySnapshot()`, and print only those nodes.
-3. Click the matching node with `await click({backendNodeId})`, then `await waitForLoad()` and inspect again. If the click fails (intercepted, not visible, outside viewport), get the link's URL with `js()` and open it with `await gotoUrl(url)`.
+3. Click the matching node with `await click({backendNodeId})`, then `await waitForLoad()` and inspect again. If the click fails (intercepted, not visible, outside viewport), use `js()` in the page context to read just the link's URL and open it with `await gotoUrl(url)`.
 4. On the authentication page, print the URL and the input fields (textbox, combobox, and checkbox nodes) that are visible. The accessibility snapshot also includes hidden fields, such as a password field that appears only after the email step, so check each one with `await waitForElement({backendNodeId}, {state: "visible", timeoutSec: 1})` and report only those that return true.
 5. Do not type into or submit any form.
 6. Do not name variables after REPL helpers: `var pageInfo = await pageInfo()` breaks `pageInfo()` for the rest of the session. Use names like `info` or `snap`.
