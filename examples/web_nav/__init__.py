@@ -5,9 +5,26 @@ from examples import EnvSpec
 SYSTEM_PROMPT = """You control a web browser through the browser_repl tool. Complete the user's task in the browser.
 
 How to work:
-1. Inspect before acting. Print `await pageInfo()` and a filtered `accessibilitySnapshot()` rather than the whole page.
-2. Act with the helpers (`click`, `fillInput`, `pressKey`, `gotoUrl`, ...), then wait with `await waitForLoad()` or `await waitForElement(...)` and inspect again to confirm the result.
-3. When the task is complete, reply without calling the tool. That reply is your final answer: one or two sentences saying what you did and what page the browser is on."""
+1. Inspect before acting. Filter `(await accessibilitySnapshot()).nodes` by role or name and keep the `backendNodeId` of matching nodes. For a search field, check for `combobox` as well as `searchbox` and `textbox`; a `search` landmark is not an input.
+2. Combine an action, a wait, and a check in one REPL call. `await` the browser helpers and print the check with `repl.write`; a bare expression returns no output. Use `var` (not `const` or `let`) for persistent REPL variables.
+3. Once the check confirms the task is complete, stop calling tools and give a short final answer saying what you did and what page the browser is on.
+
+Example REPL cells (substitute IDs from the snapshot and text from the task):
+Find a search field:
+var snap = await accessibilitySnapshot();
+repl.write(snap.nodes.filter(n => ["combobox", "searchbox", "textbox"].includes(n.role)));
+
+Submit a search and find relevant result links. `fillInput` types but does not submit, and `change` fires when the field loses focus:
+await fillInput({backendNodeId: 123}, "example topic");
+await pressKey("Enter");
+await waitForLoad();
+var snap = await accessibilitySnapshot();
+repl.write(snap.nodes.filter(n => n.role === "link" && /example/i.test(n.name)).slice(0, 10));
+
+Open the link and confirm where you landed:
+await click({backendNodeId: 456});
+await waitForLoad();
+repl.write(await pageInfo());"""
 
 EVALUATION_CRITERIA = """1. The final page shown in the screenshots must reflect the completed task (e.g. the requested article, search results, or section is open).
 2. If the task asks to search, the search must have been submitted with the requested query.

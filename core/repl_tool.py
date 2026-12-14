@@ -47,7 +47,7 @@ REPL_REFERENCE = re.sub(r"<!--.*?-->", "", _REFERENCE_PATH.read_text(), flags=re
 BROWSER_REPL_DESCRIPTION = f"""Execute JavaScript in a persistent Node.js REPL attached to the browser.
 
 - Nothing is returned unless you print it. Expression values are discarded; end each call with `repl.write(value)` or `console.log(value)`.
-- The REPL is Node.js, not the page: `document`, `window`, and other page globals exist only inside `js(() => ...)`. A `js()` function cannot see REPL variables, so pass data with `js(fn, {{arg}})`.
+- The REPL is Node.js, not the page: `document`, `window`, and other page globals exist only inside `js(() => ...)`. This runs in the page's own JavaScript world, so prefer browser helpers for element inspection. A `js()` function cannot see REPL variables, so pass data with `js(fn, {{arg}})`.
 - The browser helpers below are globals, e.g. `await gotoUrl(url)` or `await click(target)`. Top-level `await` works; top-level `return` does not.
 - Top-level bindings persist between calls. Declare them with `var`: a `const` or `let` name cannot be declared again in a later call.
 - Output longer than {MAX_OUTPUT_CHARS} characters is truncated. Filter large results such as `accessibilitySnapshot()` nodes before printing them.

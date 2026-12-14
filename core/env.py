@@ -24,8 +24,10 @@ from PIL import Image
 from tinker_cookbook import tokenizer_utils
 from tinker_cookbook.renderers import Renderer, get_renderer
 from tinker_cookbook.renderers.base import Message, get_text_content
-from tinker_cookbook.rl.rollout_limits import RolloutLimits
+from tinker_cookbook.rl.rollout_limits import RolloutLimits, TerminationRewardPolicy
 from tinker_cookbook.rl.rollout_presets import RolloutConfig, agentic
+from tinker_cookbook.rl.rollout_settings import with_default_rollout_settings
+from tinker_cookbook.rl.rollout_strategy import RetryOnFailure
 from tinker_cookbook.rl.types import (
     Env,
     EnvGroupBuilder,
@@ -120,8 +122,7 @@ class WebJudgeReward:
             "answered": float(answered),
         }
         # Every task requires looking at the browser; an answer without it earns nothing.
-        # Unanswered episodes also earn nothing: training's termination policy zeroes them,
-        # but the cookbook's in-training test evaluator doesn't apply it, so score them here.
+        # Unanswered episodes cannot earn a positive reward, so skip judging them.
         if self.webjudge is None or not calls or not answered:
             return 0.0, metrics
 
@@ -179,8 +180,8 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
         self.rewards: list[WebJudgeReward] = []
 
     async def make_envs(self) -> Sequence[Env]:
-        # Retry strategies call make_envs() again before cleanup(), so accumulate tools
-        # and rewards rather than replacing them; cleanup() releases every browser.
+        # Retries call make_envs() again before cleanup(), so keep earlier attempts.
+        # Assign new lists: the held-out evaluator shallow-copies its group builders.
         tools = [
             BrowserReplTool(
                 self.kernel,
@@ -191,7 +192,7 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
             )
             for _ in range(self.group_size)
         ]
-        self.tools.extend(tools)
+        self.tools = [*self.tools, *tools]
 
         prefix = self.renderer.create_conversation_prefix_with_tools(
             tools=[tools[0].to_spec()], system_prompt=self.system_prompt
@@ -204,9 +205,9 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
         ]
 
         envs = []
-        for tool in tools:
-            reward = WebJudgeReward(self.task, tool, self.webjudge)
-            self.rewards.append(reward)
+        rewards = [WebJudgeReward(self.task, tool, self.webjudge) for tool in tools]
+        self.rewards = [*self.rewards, *rewards]
+        for tool, reward in zip(tools, rewards, strict=True):
             envs.append(
                 build_agent_tool_env(
                     renderer=self.renderer,
@@ -217,6 +218,9 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
                 )
             )
         return envs
+
+    def termination_policy(self) -> TerminationRewardPolicy | None:
+        return self.rollout_config.termination
 
     async def cleanup(self) -> None:
         for tool in self.tools:
@@ -306,13 +310,16 @@ class BrowserReplDatasetBuilder(RLDatasetBuilder):
             return None
         return WebJudge(model=self.webjudge_model, evaluation_criteria=self.evaluation_criteria)
 
-    def _dataset(self, task_file: str, group_size: int, shuffle: bool) -> BrowserTaskDataset:
+    def _dataset(self, task_file: str, group_size: int, shuffle: bool) -> RLDataset:
         tasks = load_tasks(task_file, limit=self.max_tasks)
         if shuffle:
             random.Random(self.seed).shuffle(tasks)
-        return BrowserTaskDataset(
+        dataset = BrowserTaskDataset(
             tasks, self.batch_size, lambda task: self.build_env_group_builder(task, group_size)
         )
+        # Retry for training and its held-out evaluation. Standalone evaluation builds
+        # groups directly, so its per-episode summaries still describe one attempt each.
+        return with_default_rollout_settings(dataset, strategy=RetryOnFailure())
 
     async def __call__(self) -> tuple[RLDataset, RLDataset | None]:
         train = self._dataset(self.task_file, self.group_size, shuffle=True)
