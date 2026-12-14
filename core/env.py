@@ -180,8 +180,8 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
         self.rewards: list[WebJudgeReward] = []
 
     async def make_envs(self) -> Sequence[Env]:
-        # Retry strategies call make_envs() again before cleanup(), so accumulate tools
-        # and rewards rather than replacing them; cleanup() releases every browser.
+        # Retries call make_envs() again before cleanup(), so keep earlier attempts.
+        # Assign new lists: the held-out evaluator shallow-copies its group builders.
         tools = [
             BrowserReplTool(
                 self.kernel,
@@ -192,7 +192,7 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
             )
             for _ in range(self.group_size)
         ]
-        self.tools.extend(tools)
+        self.tools = [*self.tools, *tools]
 
         prefix = self.renderer.create_conversation_prefix_with_tools(
             tools=[tools[0].to_spec()], system_prompt=self.system_prompt
@@ -205,9 +205,9 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
         ]
 
         envs = []
-        for tool in tools:
-            reward = WebJudgeReward(self.task, tool, self.webjudge)
-            self.rewards.append(reward)
+        rewards = [WebJudgeReward(self.task, tool, self.webjudge) for tool in tools]
+        self.rewards = [*self.rewards, *rewards]
+        for tool, reward in zip(tools, rewards, strict=True):
             envs.append(
                 build_agent_tool_env(
                     renderer=self.renderer,

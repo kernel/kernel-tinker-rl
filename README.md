@@ -14,7 +14,8 @@ The default policy is `Qwen/Qwen3.6-35B-A3B` with thinking disabled: a mixture-o
 
 | Policy (agent_auth, first 20 eval-split tasks, 1 rollout each) | Renderer | Baseline success | Measured |
 | --- | --- | --- | --- |
-| `Qwen/Qwen3.6-35B-A3B` | `qwen3_5_disable_thinking` | 10/20 (50%) | 2026-11-23 |
+| `Qwen/Qwen3.6-35B-A3B` | `qwen3_5_disable_thinking` | 9/20 (45%) | 2026-12-14 |
+| `Qwen/Qwen4-35B-A3B` | `qwen4_disable_thinking` | 10/20 (50%) | 2026-12-14 |
 | `thinkingmachines/Inkling-2-Mini` | `tml_v0` | 10/20 (50%) | 2026-11-23 |
 | `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` | `nemotron3_ultra_disable_thinking` | 7/20 (35%) | 2026-10-13 |
 | `Qwen/Qwen3.5-9B` | `qwen3_5_disable_thinking` | 5/20 (25%) | 2026-10-13 |
@@ -23,7 +24,7 @@ The default policy is `Qwen/Qwen3.6-35B-A3B` with thinking disabled: a mixture-o
 | `openai/gpt-oss-20b` | `gpt_oss_no_sysprompt` | 1/20 (5%) | 2026-10-19 |
 | `nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16` | `nemotron3_disable_thinking` | 0/20 (0%) | 2026-10-19 |
 
-Qwen3.6 remains the default: in the latest same-session comparison it tied Inkling 2 Mini at 10/20. Inkling activates 3.4B unique parameters (5.4B effective weight activations per token because its middle layers loop), versus Qwen3.6's 3B active parameters, and its `tml_v0` renderer uses reasoning. It therefore is not clearly smaller or faster enough to switch on a tie, and neither model reached the three-task improvement threshold. GRPO learns only from groups with mixed outcomes, making a ~50% baseline a good starting point; near 0% almost every group scores all zeros.
+Qwen3.6 remains the default. In the December 14 same-session comparison, Qwen4 passed one more task (10/20 vs. 9/20), short of the three-task improvement required to switch. Both models activate about 3B parameters and were evaluated with thinking disabled. GRPO learns only from groups with mixed outcomes, making a ~50% baseline a good starting point; near 0% almost every group scores all zeros.
 
 ### Thinking models
 
