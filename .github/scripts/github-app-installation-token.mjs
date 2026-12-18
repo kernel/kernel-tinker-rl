@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { createSign } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 const cachePath = process.env.GITHUB_APP_TOKEN_CACHE;
@@ -18,34 +17,35 @@ if (cachePath) {
   }
 }
 
-const appId = process.env.GITHUB_APP_ID;
+const clientId = process.env.GITHUB_APP_CLIENT_ID;
 const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
-const privateKeyPath = process.env.GITHUB_APP_PRIVATE_KEY_FILE;
 const repository = process.env.GITHUB_APP_REPOSITORY;
 
-if (!appId || !installationId || !privateKeyPath) {
-  throw new Error("GitHub App ID, installation ID, and private key file are required");
+if (!clientId || !installationId) {
+  throw new Error("GitHub App client ID and installation ID are required");
 }
 
-const now = Math.floor(Date.now() / 1000);
-const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const unsignedToken = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
-  iat: now - 60,
-  exp: now + 9 * 60,
-  iss: appId,
-})}`;
-const privateKey = (await readFile(privateKeyPath, "utf8")).replaceAll("\\n", "\n");
-const signer = createSign("RSA-SHA256");
-signer.update(unsignedToken);
-const jwt = `${unsignedToken}.${signer.sign(privateKey, "base64url")}`;
+// The job's OIDC token is exchanged for an installation token, so no private key is
+// involved. A fresh OIDC token is requested on every call because each one is single use.
+const audience = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/login/oauth`;
+const oidcResponse = await fetch(`${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${encodeURIComponent(audience)}`, {
+  headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+});
+if (!oidcResponse.ok) {
+  throw new Error(`OIDC token request failed with HTTP ${oidcResponse.status}`);
+}
+const oidcToken = (await oidcResponse.json()).value;
+if (!oidcToken) {
+  throw new Error("OIDC token response was empty");
+}
 
 const response = await fetch(
-  `https://api.github.com/app/installations/${installationId}/access_tokens`,
+  `https://api.github.com/app/installations/${installationId}/access_tokens?client_id=${encodeURIComponent(clientId)}`,
   {
     method: "POST",
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${jwt}`,
+      Authorization: `Bearer ${oidcToken}`,
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "kernel-tinker-rl-weekly-maintenance",
     },
