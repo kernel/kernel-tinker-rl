@@ -36,7 +36,7 @@ flowchart LR
 
 ### `core/env.py` — environment and dataset
 
-- `BrowserReplEnvGroupBuilder.make_envs()` builds `group_size` envs with `tinker_cookbook.tool_use.build_agent_tool_env`. Each env gets its own `BrowserReplTool` and `WebJudgeReward`, and the conversation starts with the renderer's tool-declaration prefix, the env's system prompt, and the task. `cleanup()` releases every browser the group acquired. The cookbook's Qwen renderer owns a private content tokenizer, avoiding the shared fast-tokenizer race that previously required a repository-level lock.
+- `BrowserReplEnvGroupBuilder.make_envs()` builds `group_size` envs with `tinker_cookbook.tool_use.build_agent_tool_env`. Each env gets its own `BrowserReplTool` and `WebJudgeReward`, and the cookbook's `conversation_prefix_with_tools` helper declares the tools and system prompt. The TML renderer formats that prefix and the task for the policy. `cleanup()` releases every browser the group acquired.
 - `make_rollout_config()` starts from the cookbook's `agentic()` preset and overrides the limits: `max_turns` turns and tool calls, and `max_trajectory_tokens`. The preset runs tool calls sequentially and retries malformed tool calls up to twice with a corrective message. The group builder returns the preset's termination policy, which clamps rewards to ≤ 0 for episodes stopped by a limit in both training and evaluation.
 - `BrowserReplDatasetBuilder` is the `RLDatasetBuilder` that `train.main` calls. It returns a shuffled train dataset and, when `eval_task_file` is set, a test dataset that the trainer evaluates every `eval_every` steps. The cookbook's `train.Config.num_epochs` repeats the train dataset for additional passes and `max_steps` caps the resulting global step count.
 
@@ -61,10 +61,10 @@ Reward is 1.0 on success, 0.0 otherwise. Metrics logged per episode: `webjudge_s
 
 1. Take `batch_size` tasks; for each, run `group_size` rollouts concurrently against the current sampler weights.
 2. Compute group-relative advantages (reward minus group mean). Groups with identical rewards contribute no gradient. Watch `env/all/by_group/frac_mixed`.
-3. Apply an `importance_sampling` policy-gradient update to the LoRA adapter.
+3. Apply a policy-gradient update to the LoRA adapter using the cookbook's `stable_reinforce` default.
 4. Every `save_every` steps, save sampler weights (paths in `results/<run>/checkpoints.jsonl`).
 
-The trainer takes the renderer name from the dataset builder. Training and held-out evaluation groups use `RetryOnFailure` for transient errors (e.g. a site that fails to load), and `catch_group_errors=True` skips groups that still fail. Standalone evaluation reports failures without retrying the group.
+The trainer takes the TML renderer from `BrowserReplDatasetBuilder.get_renderer()` and records its configuration in checkpoint metadata. Training and held-out evaluation groups use `RetryOnFailure` for transient errors (e.g. a site that fails to load), and `catch_group_errors=True` skips groups that still fail. Standalone evaluation reports failures without retrying the group.
 
 ## Useful metrics
 
