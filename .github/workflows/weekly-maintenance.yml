@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  id-token: write
   contents: write
   pull-requests: write
   checks: read
@@ -31,10 +32,9 @@ jobs:
     steps:
       - name: Generate app token
         id: app-token
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
-          app-id: ${{ secrets.ADMIN_APP_ID }}
-          private-key: ${{ secrets.ADMIN_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.ADMIN_APP_CLIENT_ID }}
           owner: ${{ github.repository_owner }}
           repositories: kernel-tinker-rl
 
@@ -68,20 +68,17 @@ jobs:
 
       - name: Configure renewable GitHub App authentication
         env:
-          APP_ID: ${{ secrets.ADMIN_APP_ID }}
+          APP_CLIENT_ID: ${{ vars.ADMIN_APP_CLIENT_ID }}
           APP_INSTALLATION_ID: ${{ steps.app-token.outputs.installation-id }}
-          APP_PRIVATE_KEY: ${{ secrets.ADMIN_APP_PRIVATE_KEY }}
         run: |
           auth_dir="$RUNNER_TEMP/github-app-auth"
           bin_dir="$auth_dir/bin"
           mkdir -p "$bin_dir"
           chmod 700 "$auth_dir" "$bin_dir"
 
-          private_key_file="$auth_dir/private-key.pem"
           token_helper="$auth_dir/github-app-installation-token.mjs"
-          printf '%s' "$APP_PRIVATE_KEY" > "$private_key_file"
           cp "$GITHUB_WORKSPACE/.github/scripts/github-app-installation-token.mjs" "$token_helper"
-          chmod 600 "$private_key_file" "$token_helper"
+          chmod 600 "$token_helper"
 
           real_gh="$(command -v gh)"
           cat > "$bin_dir/gh" <<'EOF'
@@ -164,9 +161,8 @@ jobs:
           git config --local credential.https://github.com.helper "$bin_dir/git-credential-github-app"
 
           {
-            echo "GITHUB_APP_ID=$APP_ID"
+            echo "GITHUB_APP_CLIENT_ID=$APP_CLIENT_ID"
             echo "GITHUB_APP_INSTALLATION_ID=$APP_INSTALLATION_ID"
-            echo "GITHUB_APP_PRIVATE_KEY_FILE=$private_key_file"
             echo "GITHUB_APP_REPOSITORY=kernel-tinker-rl"
             echo "GITHUB_APP_TOKEN_CACHE=$auth_dir/token.json"
             echo "GITHUB_APP_TOKEN_HELPER=$token_helper"
