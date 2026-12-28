@@ -10,7 +10,7 @@ The agent has exactly one tool: `browser_repl`, which runs JavaScript in the [Ke
 - [**Tinker**](https://tinker-docs.thinkingmachines.ai/) + [**tinker-cookbook**](https://github.com/thinking-machines-lab/tinker-cookbook) — LoRA RL training and sampling; the cookbook's `tool_use` library runs the multi-turn tool loop
 - [**WebJudge**](https://github.com/OSU-NLP-Group/Online-Mind2Web) — LLM-as-judge reward from the [Online-Mind2Web benchmark](https://arxiv.org/abs/2504.01382)
 
-The default policy is `Qwen/Qwen3.6-35B-A3B` with thinking disabled: a mixture-of-experts model with 3B active parameters, so sampling is fast and cheap. To train and evaluate another policy, choose a model marked `trainable` and `sampleable` in `tinker.RestClient().get_server_capabilities().result().supported_models`, and set `model_name=...` and a compatible tool-calling `renderer_name=...`. The table records past results, not current model availability.
+The default policy is `Qwen/Qwen3.6-35B-A3B` with thinking disabled: a mixture-of-experts model with 3B active parameters, so sampling is fast and cheap. To train and evaluate another policy, choose a model marked `trainable` and `sampleable` in `tinker.RestClient().get_server_capabilities().result().supported_models`, and set `model_name=...` and a compatible tool-calling `renderer_name=...`. Use `renderer_name=default` for the model's default [TML renderer](https://tinker-docs.thinkingmachines.ai/cookbook/inkling/tml-renderers/), or choose a non-thinking preset such as `qwen4_disable_thinking` for Qwen4. The table records past results and renderer names, not current model availability.
 
 | Policy (agent_auth, first 20 eval-split tasks, 1 rollout each) | Renderer | Baseline success | Measured |
 | --- | --- | --- | --- |
@@ -28,11 +28,11 @@ Qwen3.6 remains the default. In the December 14 same-session comparison, Qwen4 p
 
 ### Thinking models
 
-`thinkingmachines/Inkling-Small` reasons before each tool call and uses the `tml_v0` renderer. Give it room for its reasoning:
+`thinkingmachines/Inkling-Small` reasons before each tool call and uses the default Inkling renderer (`tml_v0` remains a CLI alias for chat-tuned Inkling models). Give it room for its reasoning:
 
 ```bash
 uv run python -m scripts.evaluate env=agent_auth task_file=examples/agent_auth/tasks_eval.jsonl \
-    model_name=thinkingmachines/Inkling-Small renderer_name=tml_v0 \
+    model_name=thinkingmachines/Inkling-Small renderer_name=default \
     max_tokens=8192 max_trajectory_tokens=57344 pool_name=rl-training
 ```
 
@@ -123,7 +123,7 @@ uv run python -m scripts.evaluate \
     output=results/trained_eval.json
 ```
 
-Use a `sampler_path` from `checkpoints.jsonl`. Plot the reward curve with `uv run python -m scripts.plot_metrics results/`.
+Use a `sampler_path` from `checkpoints.jsonl`. If you trained with a different model or renderer, pass the same `model_name` and `renderer_name` used in training. Plot the reward curve with `uv run python -m scripts.plot_metrics results/`.
 
 ---
 

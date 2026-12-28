@@ -21,9 +21,8 @@ from typing import Any
 import chz
 from kernel import AsyncKernel, KernelError
 from PIL import Image
-from tinker_cookbook import tokenizer_utils
-from tinker_cookbook.renderers import Renderer, get_renderer
-from tinker_cookbook.renderers.base import Message, get_text_content
+from tinker_cookbook.messages import Message, get_text_content
+from tinker_cookbook.model_info import get_default_renderer
 from tinker_cookbook.rl.rollout_limits import RolloutLimits, TerminationRewardPolicy
 from tinker_cookbook.rl.rollout_presets import RolloutConfig, agentic
 from tinker_cookbook.rl.rollout_settings import with_default_rollout_settings
@@ -35,7 +34,10 @@ from tinker_cookbook.rl.types import (
     RLDatasetBuilder,
     TrajectoryGroup,
 )
+from tinker_cookbook.third_party.tml_renderers_compat import conversation_prefix_with_tools
 from tinker_cookbook.tool_use import build_agent_tool_env
+from tml_renderers import renderers
+from tml_renderers.renderer import Renderer
 
 from core.repl_tool import BrowserReplTool, ReplCall
 from core.reward_models import Trajectory, WebJudge
@@ -44,6 +46,16 @@ logger = logging.getLogger(__name__)
 
 JUDGE_SCREENSHOT_MAX_SIZE = 1280
 JUDGE_CODE_MAX_CHARS = 1000
+
+# Keep the non-thinking CLI names used by the example policies.
+_RENDERER_PRESETS: dict[str, Callable[[], Renderer]] = {
+    "qwen3_disable_thinking": renderers.Qwen3.disable_thinking,
+    "qwen3_5_disable_thinking": renderers.Qwen35.disable_thinking,
+    "qwen3_6_disable_thinking": renderers.Qwen36.disable_thinking,
+    "qwen4_disable_thinking": renderers.Qwen4.disable_thinking,
+    "nemotron3_disable_thinking": renderers.Nemotron3.disable_thinking,
+    "nemotron3_ultra_disable_thinking": renderers.Nemotron3.ultra_disable_thinking,
+}
 
 
 @dataclass(frozen=True)
@@ -194,7 +206,7 @@ class BrowserReplEnvGroupBuilder(EnvGroupBuilder):
         ]
         self.tools = [*self.tools, *tools]
 
-        prefix = self.renderer.create_conversation_prefix_with_tools(
+        prefix = conversation_prefix_with_tools(
             tools=[tools[0].to_spec()], system_prompt=self.system_prompt
         )
         initial_messages = prefix + [
@@ -283,7 +295,7 @@ class BrowserReplDatasetBuilder(RLDatasetBuilder):
             group_size=group_size,
             kernel=self._kernel,
             pool_name=self.pool_name,
-            renderer=self._renderer,
+            renderer=self.get_renderer(),
             system_prompt=self.system_prompt,
             webjudge=self._webjudge,
             rollout_config=self.rollout_config(),
@@ -299,10 +311,31 @@ class BrowserReplDatasetBuilder(RLDatasetBuilder):
     def _kernel(self) -> AsyncKernel:
         return AsyncKernel()
 
+    def get_renderer(self) -> Renderer:
+        """Return the same renderer used by rollouts for checkpoint metadata."""
+        return self._renderer
+
     @chz.init_property
     def _renderer(self) -> Renderer:
-        tokenizer = tokenizer_utils.get_tokenizer(self.model_name)
-        return get_renderer(self.renderer_name, tokenizer, model_name=self.model_name)
+        default = get_default_renderer(self.model_name)
+        if self.renderer_name == "default" or (
+            self.renderer_name == "tml_v0"
+            and isinstance(default, (renderers.Inkling, renderers.Inkling2))
+        ):
+            return default
+
+        preset = _RENDERER_PRESETS.get(self.renderer_name)
+        if preset is None:
+            names = ", ".join(sorted(_RENDERER_PRESETS))
+            raise ValueError(
+                f"Unknown renderer {self.renderer_name!r}. Use 'default' or one of: {names}"
+            )
+        renderer = preset()
+        if type(renderer.tokenizer) is not type(default.tokenizer):
+            raise ValueError(
+                f"Renderer {self.renderer_name!r} uses the wrong tokenizer for {self.model_name!r}."
+            )
+        return renderer
 
     @chz.init_property
     def _webjudge(self) -> WebJudge | None:

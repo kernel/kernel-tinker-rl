@@ -16,7 +16,7 @@ from typing import Any
 
 from kernel import APIError, APIStatusError, AsyncKernel
 from kernel.types import BrowserReplResult
-from tinker_cookbook.renderers.base import ToolSpec
+from tinker_cookbook.messages import ToolSpec
 from tinker_cookbook.tool_use import ToolInput, ToolResult, error_tool_result, simple_tool_result
 
 MAX_OUTPUT_CHARS = 4000

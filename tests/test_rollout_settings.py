@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 from tinker_cookbook.rl.rollout_settings import with_rollout_settings
 from tinker_cookbook.rl.rollout_strategy import RetryOnFailure
+from tml_renderers import renderers
 
 from core.env import BrowserReplEnvGroupBuilder, BrowserTask, make_rollout_config
 
@@ -10,14 +11,12 @@ from core.env import BrowserReplEnvGroupBuilder, BrowserTask, make_rollout_confi
 async def test_copied_rollout_groups_keep_retry_and_cleanup_state_separate():
     release = AsyncMock()
     kernel = Mock(browser_pools=Mock(release=release))
-    renderer = Mock()
-    renderer.create_conversation_prefix_with_tools.return_value = []
     builder = BrowserReplEnvGroupBuilder(
         task=BrowserTask("example", "https://example.com", "Find the sign-in page"),
         group_size=1,
         kernel=kernel,
         pool_name="unused",
-        renderer=renderer,
+        renderer=renderers.Qwen35.disable_thinking(),
         system_prompt="",
         webjudge=None,
         rollout_config=make_rollout_config(max_turns=2, max_trajectory_tokens=4096),
